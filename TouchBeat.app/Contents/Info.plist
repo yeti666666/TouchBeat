@@ -1,16 +1,30 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>local.touchbeat.app</string>
-<key>CFBundleName</key><string>TouchBeat</string>
-<key>CFBundleExecutable</key><string>TouchBeat</string>
-<key>CFBundleIconFile</key><string>AppIcon</string>
-<key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleVersion</key><string>1</string>
-<key>CFBundleShortVersionString</key><string>0.1</string>
-<key>LSMinimumSystemVersion</key><string>14.2</string>
-<key>LSUIElement</key><true/>
-<key>NSHighResolutionCapable</key><true/>
-<key>NSAudioCaptureUsageDescription</key><string>TouchBeat 需要分析系统播放声音的实时强度，用于驱动 Touch Bar 灯带。不会保存或上传音频。</string>
-<key>NSMicrophoneUsageDescription</key><string>TouchBeat 需要分析麦克风声音的实时强度，用于驱动 Touch Bar 灯带。不会保存或上传音频。</string>
-</dict></plist>
+<plist version="1.0">
+<dict>
+	<key>CFBundleExecutable</key>
+	<string>TouchBeat</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>local.touchbeat.app</string>
+	<key>CFBundleName</key>
+	<string>TouchBeat</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.2</string>
+	<key>CFBundleVersion</key>
+	<string>2</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.2</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>TouchBeat 需要分析系统播放声音的实时强度，用于驱动 Touch Bar 灯带。不会保存或上传音频。</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>TouchBeat 需要分析麦克风声音的实时强度，用于驱动 Touch Bar 灯带。不会保存或上传音频。</string>
+</dict>
+</plist>

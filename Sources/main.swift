@@ -63,7 +63,14 @@ func displayMode() -> String {
         defaults.set("waveform", forKey: "displayMode")
         defaults.set("rainbow", forKey: "style")
     }
-    return defaults.string(forKey: "displayMode") == "marquee" ? "marquee" : "waveform"
+    let mode = defaults.string(forKey: "displayMode") ?? "waveform"
+    return StyleCatalog.modeOrder.contains { $0.0 == mode } ? mode : "waveform"
+}
+
+func modePaletteID(_ mode: String) -> String {
+    let saved = defaults.dictionary(forKey: "modePalette") as? [String: String] ?? [:]
+    if let id = saved[mode], StyleCatalog.paletteList(mode).contains(where: { $0.1 == id }) { return id }
+    return StyleCatalog.defaultPalette[mode] ?? ""
 }
 
 final class LEDView: NSView {
@@ -74,6 +81,9 @@ final class LEDView: NSView {
     var showPeak = false
     var style = "rainbow"
     var waveStyle = "rgb"
+    var mode = "waveform"
+    var modePalette = ""
+    let fx = StyleFX()
     static let wavePalettes: [(String, String)] = [("霓虹七彩", "rgb"), ("赛博青粉", "cyber"), ("冰川蓝", "ice"), ("熔金落日", "sunset"), ("糖果粉紫", "candy"), ("冷白极简", "mono"), ("青柠绿", "lime")]
     private static func hsv(_ h: CGFloat, _ s: CGFloat, _ v: CGFloat) -> (CGFloat, CGFloat, CGFloat) {
         let h6 = (h.truncatingRemainder(dividingBy: 1) + 1).truncatingRemainder(dividingBy: 1) * 6
@@ -139,7 +149,7 @@ final class LEDView: NSView {
         NSColor.black.setFill(); bounds.fill()
         guard count > 0, bounds.width > 0 else { return }
         let contentWidth = bounds.width
-        if style == "spectrum" {
+        if mode == "waveform" {
             let bars = max(16, min(64, count / 3))
             let slot = contentWidth / CGFloat(bars)
             let barWidth = max(1.5, slot * 0.52)
@@ -158,6 +168,10 @@ final class LEDView: NSView {
                 NSColor(calibratedRed: min(1, rgb.0 * glow), green: min(1, rgb.1 * glow), blue: min(1, rgb.2 * glow), alpha: 1).setFill()
                 NSBezierPath(roundedRect: NSRect(x: x, y: y, width: barWidth, height: h), xRadius: radius, yRadius: radius).fill()
             }
+            return
+        }
+        if mode != "marquee" {
+            StyleRenderer.draw(mode: mode, palette: modePalette, fx: fx, in: bounds, brightness: brightness)
             return
         }
         let scale = window?.backingScaleFactor ?? 2
@@ -250,6 +264,8 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
     var iconBars = [CGFloat](repeating: 0, count: 6)
     var iconKey = ""
     var iconUpdatedAt: TimeInterval = 0
+    var lastAnimPaint: TimeInterval = 0
+    var lastMode = ""
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let savedMode = defaults.string(forKey: "beatMode"), !["dynamic", "bass"].contains(savedMode) {
             defaults.set("dynamic", forKey: "beatMode")
@@ -434,21 +450,37 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         meter.update(metrics: metrics, now: now, dt: dt, sensitivity: defaults.float(forKey: "sensitivity"), bassBoost: defaults.float(forKey: "bass"), release: defaults.float(forKey: "release"), noiseGate: defaults.string(forKey: "source") == "system" ? 0.0012 : defaults.float(forKey: "micGate"), beatMode: mode)
         view.count = defaults.integer(forKey: "segments"); view.brightness = CGFloat(defaults.float(forKey: "brightness")); view.showPeak = defaults.bool(forKey: "peak")
         view.peak = meter.peak; view.level = meter.value
-        view.style = displayMode() == "waveform" ? "spectrum" : (defaults.string(forKey: "style") ?? "rainbow")
+        let uiMode = displayMode()
+        if uiMode != lastMode { lastMode = uiMode; lastRender = ""; view.needsDisplay = true }
+        view.mode = uiMode
+        view.modePalette = modePaletteID(uiMode)
+        view.style = defaults.string(forKey: "style") ?? "rainbow"
         view.waveStyle = defaults.string(forKey: "waveStyle") ?? "rgb"
         view.bands = metrics.bands
+        let animated = StyleCatalog.isNew(uiMode)
+        if animated {
+            view.fx.activate(uiMode)
+            view.fx.update(dt: Double(dt), bands: metrics.bands, kick: kick, level: meter.value, size: view.bounds.size)
+        }
         let elapsed = now - rippleStart
         view.ripple = elapsed >= 0 && elapsed < 0.65 ? CGFloat(elapsed / 0.65) : -1
         view.rippleStrength = elapsed >= 0 && elapsed < 0.65 ? CGFloat(rippleAmplitude) * CGFloat(1 - elapsed / 0.65) : 0
         view.flameStrength = CGFloat(kick)
-        let effect = view.style == "water" ? Int(view.ripple * 100) : view.style == "fire" ? Int(view.flameStrength * 20) : 0
-        let signature: String
-        if view.style == "spectrum" {
-            signature = "s-\(view.waveStyle)-\(view.bands.map { Int($0 * 24) })-\(view.count)-\(view.brightness)"
+        if animated {
+            if now - lastAnimPaint >= 1.0 / 32.0 {
+                lastAnimPaint = now
+                view.needsDisplay = true
+            }
         } else {
-            signature = "\(Int(ceil(view.level * Float(view.count))))-\(view.showPeak ? Int(view.peak * Float(view.count)) : -1)-\(view.count)-\(view.brightness)-\(view.style)-\(effect)"
+            let effect = view.style == "water" ? Int(view.ripple * 100) : view.style == "fire" ? Int(view.flameStrength * 20) : 0
+            let signature: String
+            if uiMode == "waveform" {
+                signature = "s-\(view.waveStyle)-\(view.bands.map { Int($0 * 24) })-\(view.count)-\(view.brightness)"
+            } else {
+                signature = "\(Int(ceil(view.level * Float(view.count))))-\(view.showPeak ? Int(view.peak * Float(view.count)) : -1)-\(view.count)-\(view.brightness)-\(view.style)-\(effect)"
+            }
+            if signature != lastRender { view.needsDisplay = true; lastRender = signature }
         }
-        if signature != lastRender { view.needsDisplay = true; lastRender = signature }
         if meter.value > 0.03 { lastSound = now }
         let wantsAwake = defaults.bool(forKey: "awake") && defaults.bool(forKey: "enabled") && now - lastSound < 3
         if wantsAwake && assertion == 0 { IOPMAssertionCreateWithName(kIOPMAssertionTypeNoDisplaySleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "TouchBeat 播放期间保持显示" as CFString, &assertion) }
@@ -463,8 +495,9 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         if let warning = warning { add("⚠️ \(warning)", nil); menu.addItem(.separator()) }
         add("开启拾音灯", #selector(toggle(_:)), defaults.bool(forKey: "enabled"), represented: "enabled")
         let currentMode = displayMode()
-        let styleItem = add("灯带样式（\(currentMode == "waveform" ? "全波形" : "跑马灯")）", nil); let styleMenu = NSMenu(); styleItem.submenu = styleMenu
-        for (name, id) in [("全波形模式（左低右高）", "waveform"), ("跑马灯模式", "marquee")] {
+        let styleItem = add("灯带样式（\(StyleCatalog.shortTitle(currentMode))）", nil); let styleMenu = NSMenu(); styleItem.submenu = styleMenu
+        for (id, name) in StyleCatalog.modeOrder {
+            if id == "ecg" { styleMenu.addItem(.separator()) }
             let i = NSMenuItem(title: name, action: #selector(modeSelection(_:)), keyEquivalent: "")
             i.target = self; i.representedObject = id; i.state = currentMode == id ? .on : .off; styleMenu.addItem(i)
         }
@@ -482,9 +515,13 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
             let savedWave = defaults.string(forKey: "waveStyle") ?? "rgb"
             let label = LEDView.wavePalettes.first { $0.1 == savedWave }?.0 ?? "霓虹七彩"
             styleMenu.addItem(paletteSubmenu("波形配色：\(label)", LEDView.wavePalettes, savedWave, #selector(waveStyleSelection(_:))))
-        } else {
+        } else if currentMode == "marquee" {
             let savedStyle = defaults.string(forKey: "style") ?? "rainbow"
             styleMenu.addItem(paletteSubmenu("跑马灯配色", [("连续彩虹", "rainbow"), ("水波", "water"), ("火焰", "fire"), ("极光", "aurora"), ("暮色", "sunset"), ("雾蓝", "mistBlue"), ("鼠尾草绿", "sage"), ("灰紫", "lavender"), ("柔琥珀", "amber"), ("灰玫瑰", "rose")], savedStyle, #selector(styleSelection(_:))))
+        } else {
+            let saved = modePaletteID(currentMode)
+            let label = StyleCatalog.paletteName(currentMode, saved)
+            styleMenu.addItem(paletteSubmenu("\(StyleCatalog.shortTitle(currentMode))配色：\(label)", StyleCatalog.paletteList(currentMode), saved, #selector(modePaletteSelection(_:))))
         }
         let input = add("音频输入来源", nil); let inputMenu = NSMenu(); input.submenu = inputMenu
         func sourceItem(_ name: String, _ id: String) { let i = NSMenuItem(title: name, action: #selector(source(_:)), keyEquivalent: ""); i.target = self; i.representedObject = id; i.state = defaults.string(forKey: "source") == id ? .on : .off; inputMenu.addItem(i) }
@@ -503,17 +540,19 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         choices("拾音灵敏度", "sensitivity", [("低",0.5),("标准",1),("高",1.8),("很高",3)])
         choices("麦克风底噪过滤", "micGate", [("轻",0.003),("标准",0.006),("强",0.012),("很强",0.025)])
         choices("低频增强", "bass", [("关闭",0),("轻",0.5),("标准",1),("强",1.7)])
-        let segmentParent = add(displayMode() == "waveform" ? "波形条数：\(max(16, min(64, defaults.integer(forKey: "segments") / 3)))" : "灯格数量：\(defaults.integer(forKey: "segments"))", nil)
-        let segmentMenu = NSMenu(); segmentParent.submenu = segmentMenu
-        let holder = NSView(frame: NSRect(x: 0, y: 0, width: 220, height: 44))
-        let slider = NSSlider(value: defaults.double(forKey: "segments"), minValue: 60, maxValue: 180, target: self, action: #selector(segmentSlider(_:)))
-        slider.frame = NSRect(x: 14, y: 8, width: 190, height: 26); slider.isContinuous = true
-        holder.addSubview(slider)
-        let sliderItem = NSMenuItem(); sliderItem.view = holder; segmentMenu.addItem(sliderItem)
-        for n in [60, 90, 120, 150, 180] {
-            let choice = NSMenuItem(title: "\(n) 格", action: #selector(setting(_:)), keyEquivalent: "")
-            choice.target = self; choice.representedObject = ["key": "segments", "value": Double(n)] as [String: Any]
-            choice.state = defaults.integer(forKey: "segments") == n ? .on : .off; segmentMenu.addItem(choice)
+        if currentMode == "waveform" || currentMode == "marquee" {
+            let segmentParent = add(currentMode == "waveform" ? "波形条数：\(max(16, min(64, defaults.integer(forKey: "segments") / 3)))" : "灯格数量：\(defaults.integer(forKey: "segments"))", nil)
+            let segmentMenu = NSMenu(); segmentParent.submenu = segmentMenu
+            let holder = NSView(frame: NSRect(x: 0, y: 0, width: 220, height: 44))
+            let slider = NSSlider(value: defaults.double(forKey: "segments"), minValue: 60, maxValue: 180, target: self, action: #selector(segmentSlider(_:)))
+            slider.frame = NSRect(x: 14, y: 8, width: 190, height: 26); slider.isContinuous = true
+            holder.addSubview(slider)
+            let sliderItem = NSMenuItem(); sliderItem.view = holder; segmentMenu.addItem(sliderItem)
+            for n in [60, 90, 120, 150, 180] {
+                let choice = NSMenuItem(title: "\(n) 格", action: #selector(setting(_:)), keyEquivalent: "")
+                choice.target = self; choice.representedObject = ["key": "segments", "value": Double(n)] as [String: Any]
+                choice.state = defaults.integer(forKey: "segments") == n ? .on : .off; segmentMenu.addItem(choice)
+            }
         }
         choices("亮度", "brightness", [("25%",0.25),("50%",0.5),("75%",0.75),("100%",1)])
         choices("回落速度", "release", [("快 · 120 ms",0.12),("标准 · 190 ms",0.19),("慢 · 250 ms",0.25)])
@@ -531,6 +570,14 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
     @objc func beatSelection(_ sender: NSMenuItem) { if let id = sender.representedObject as? String { defaults.set(id, forKey: "beatMode") } }
     @objc func styleSelection(_ sender: NSMenuItem) { if let id = sender.representedObject as? String { defaults.set(id, forKey: "style"); defaults.set("marquee", forKey: "displayMode") } }
     @objc func waveStyleSelection(_ sender: NSMenuItem) { if let id = sender.representedObject as? String { defaults.set(id, forKey: "waveStyle"); defaults.set("waveform", forKey: "displayMode") } }
+    @objc func modePaletteSelection(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String else { return }
+        let mode = displayMode()
+        var saved = defaults.dictionary(forKey: "modePalette") as? [String: String] ?? [:]
+        saved[mode] = id
+        defaults.set(saved, forKey: "modePalette")
+        defaults.set(mode, forKey: "displayMode")
+    }
     @objc func modeSelection(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
         defaults.set(id, forKey: "displayMode")
