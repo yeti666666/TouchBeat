@@ -65,3 +65,7 @@ Touch Bar 右侧的常驻栏（Control Strip，音量／亮度滑块那一排）
 ## 品牌标识
 
 应用图标采用极简方案：黑色圆角方块、6 根白色钟形波柱，顶部中央一枚绿色节拍点（#3BE477）。源文件见 `assets/AppIcon.svg`，1024 位图为 `assets/AppIcon-1024.png`，打包时由 `TouchBeat.app/Contents/Resources/AppIcon.icns` 提供。
+
+## 许可
+
+本项目采用 MIT 许可证，详见 [LICENSE](LICENSE)。
