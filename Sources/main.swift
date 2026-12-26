@@ -8,7 +8,7 @@ import ServiceManagement
 let itemID = NSTouchBarItem.Identifier("local.touchbeat.led")
 let trayItemID = "local.touchbeat.tray"
 let defaults = UserDefaults.standard
-defaults.register(defaults: ["enabled": true, "global": true, "source": "system", "sensitivity": 1.0, "bass": 1.0, "segments": 120, "brightness": 1.0, "release": 0.19, "peak": false, "awake": false, "micGate": 0.006, "displayMode": "waveform", "style": "rainbow", "waveStyle": "rgb", "fullWidth": true, "beatMode": "dynamic", "trayButton": true])
+defaults.register(defaults: ["enabled": true, "global": true, "source": "system", "sensitivity": 1.0, "bass": 1.0, "segments": 120, "brightness": 1.0, "release": 0.19, "peak": false, "awake": false, "micGate": 0.006, "displayMode": "waveform", "style": "rainbow", "waveStyle": "rgb", "fullWidth": true, "beatMode": "dynamic", "trayButton": true, "animationFPS": 60])
 
 // Control Strip (常驻栏) item relies on undocumented AppKit / DFRFoundation SPI.
 let addTraySelector = NSSelectorFromString("addSystemTrayItem:")
@@ -84,6 +84,7 @@ final class LEDView: NSView {
     var mode = "waveform"
     var modePalette = ""
     let fx = StyleFX()
+    let extendedFX = ExtendedStyleFX()
     static let wavePalettes: [(String, String)] = [("霓虹七彩", "rgb"), ("赛博青粉", "cyber"), ("冰川蓝", "ice"), ("熔金落日", "sunset"), ("糖果粉紫", "candy"), ("冷白极简", "mono"), ("青柠绿", "lime")]
     private static func hsv(_ h: CGFloat, _ s: CGFloat, _ v: CGFloat) -> (CGFloat, CGFloat, CGFloat) {
         let h6 = (h.truncatingRemainder(dividingBy: 1) + 1).truncatingRemainder(dividingBy: 1) * 6
@@ -171,7 +172,11 @@ final class LEDView: NSView {
             return
         }
         if mode != "marquee" {
-            StyleRenderer.draw(mode: mode, palette: modePalette, fx: fx, in: bounds, brightness: brightness)
+            if ExtendedStyleFX.modes.contains(mode) {
+                ExtendedStyleRenderer.draw(mode: mode, palette: modePalette, fx: extendedFX, in: bounds, brightness: brightness)
+            } else {
+                StyleRenderer.draw(mode: mode, palette: modePalette, fx: fx, in: bounds, brightness: brightness)
+            }
             return
         }
         let scale = window?.backingScaleFactor ?? 2
@@ -266,6 +271,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
     var iconUpdatedAt: TimeInterval = 0
     var lastAnimPaint: TimeInterval = 0
     var lastMode = ""
+    var scopeCollectionActive = false
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let savedMode = defaults.string(forKey: "beatMode"), !["dynamic", "bass"].contains(savedMode) {
             defaults.set("dynamic", forKey: "beatMode")
@@ -441,6 +447,12 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
             setSystemModalCloseBoxVisible(false)
         }
         let dt = Float(min(0.1, max(0.001, now - previous))); previous = now
+        let uiMode = displayMode()
+        let wantsScope = uiMode == "scope" && defaults.bool(forKey: "enabled")
+        if wantsScope != scopeCollectionActive {
+            capture.analyzer.setScopeEnabled(wantsScope)
+            scopeCollectionActive = wantsScope
+        }
         let metrics = capture.analyzer.latest()
         let mode = defaults.string(forKey: "beatMode") ?? "dynamic"
         let kick = now - metrics.timestamp < 0.25 ? metrics.pulse(mode: mode, bassBoost: defaults.float(forKey: "bass")) : 0
@@ -450,8 +462,10 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         meter.update(metrics: metrics, now: now, dt: dt, sensitivity: defaults.float(forKey: "sensitivity"), bassBoost: defaults.float(forKey: "bass"), release: defaults.float(forKey: "release"), noiseGate: defaults.string(forKey: "source") == "system" ? 0.0012 : defaults.float(forKey: "micGate"), beatMode: mode)
         view.count = defaults.integer(forKey: "segments"); view.brightness = CGFloat(defaults.float(forKey: "brightness")); view.showPeak = defaults.bool(forKey: "peak")
         view.peak = meter.peak; view.level = meter.value
-        let uiMode = displayMode()
-        if uiMode != lastMode { lastMode = uiMode; lastRender = ""; view.needsDisplay = true }
+        if uiMode != lastMode {
+            lastMode = uiMode; lastRender = ""; view.needsDisplay = true
+            view.extendedFX.activate("")
+        }
         view.mode = uiMode
         view.modePalette = modePaletteID(uiMode)
         view.style = defaults.string(forKey: "style") ?? "rainbow"
@@ -459,15 +473,24 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         view.bands = metrics.bands
         let animated = StyleCatalog.isNew(uiMode)
         if animated {
-            view.fx.activate(uiMode)
-            view.fx.update(dt: Double(dt), bands: metrics.bands, kick: kick, level: meter.value, size: view.bounds.size)
+            if ExtendedStyleFX.modes.contains(uiMode) {
+                view.extendedFX.activate(uiMode)
+                let fresh = defaults.bool(forKey: "enabled") && now - metrics.timestamp < 0.25
+                view.extendedFX.update(dt: Double(dt), metrics: metrics, fresh: fresh, level: meter.value, kick: kick)
+            } else {
+                view.fx.activate(uiMode)
+                view.fx.update(dt: Double(dt), bands: metrics.bands, kick: kick, level: meter.value, size: view.bounds.size)
+            }
         }
         let elapsed = now - rippleStart
         view.ripple = elapsed >= 0 && elapsed < 0.65 ? CGFloat(elapsed / 0.65) : -1
         view.rippleStrength = elapsed >= 0 && elapsed < 0.65 ? CGFloat(rippleAmplitude) * CGFloat(1 - elapsed / 0.65) : 0
         view.flameStrength = CGFloat(kick)
         if animated {
-            if now - lastAnimPaint >= 1.0 / 32.0 {
+            // The timer itself targets 60 Hz; marking every timer tick avoids
+            // accidentally halving the rate due to floating-point timer jitter.
+            let targetFPS = defaults.integer(forKey: "animationFPS")
+            if presented && defaults.bool(forKey: "enabled") && (targetFPS >= 60 || now - lastAnimPaint >= 1.0/30.0 - 0.002) {
                 lastAnimPaint = now
                 view.needsDisplay = true
             }
@@ -497,7 +520,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
         let currentMode = displayMode()
         let styleItem = add("灯带样式（\(StyleCatalog.shortTitle(currentMode))）", nil); let styleMenu = NSMenu(); styleItem.submenu = styleMenu
         for (id, name) in StyleCatalog.modeOrder {
-            if id == "ecg" { styleMenu.addItem(.separator()) }
+            if id == "ecg" || id == "stereo" { styleMenu.addItem(.separator()) }
             let i = NSMenuItem(title: name, action: #selector(modeSelection(_:)), keyEquivalent: "")
             i.target = self; i.representedObject = id; i.state = currentMode == id ? .on : .off; styleMenu.addItem(i)
         }
@@ -554,6 +577,7 @@ final class App: NSObject, NSApplicationDelegate, NSTouchBarDelegate, NSMenuDele
                 choice.state = defaults.integer(forKey: "segments") == n ? .on : .off; segmentMenu.addItem(choice)
             }
         }
+        choices("动画帧率", "animationFPS", [("60 帧（流畅）",60),("30 帧（省电）",30)])
         choices("亮度", "brightness", [("25%",0.25),("50%",0.5),("75%",0.75),("100%",1)])
         choices("回落速度", "release", [("快 · 120 ms",0.12),("标准 · 190 ms",0.19),("慢 · 250 ms",0.25)])
         add("峰值保持", #selector(toggle(_:)), defaults.bool(forKey: "peak"), represented: "peak")

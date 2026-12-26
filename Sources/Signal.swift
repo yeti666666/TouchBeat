@@ -7,11 +7,41 @@ struct Metrics {
     var kick: Float = 0
     var dynamicKick: Float = 0
     var bands: [Float] = []
+    var leftRMS: Float = 0
+    var rightRMS: Float = 0
+    var stereoAvailable = false
+    // Only a short, in-memory min/max envelope; never written to disk.
+    var scopeMin: [Float] = []
+    var scopeMax: [Float] = []
+    var scopeHighFirst: [Bool] = []
     var timestamp: TimeInterval = 0
     func pulse(mode: String, bassBoost: Float) -> Float {
         switch mode {
         case "dynamic": return dynamicKick
         default: return kick * bassBoost
+        }
+    }
+}
+
+private final class ScopeAccumulator {
+    let count = 128
+    var minimum = [Float](repeating: 0, count: 128)
+    var maximum = [Float](repeating: 0, count: 128)
+    var highFirst = [Bool](repeating: false, count: 128)
+    var index = 0, samples = 0, lowPosition = 0, highPosition = 0
+    var low: Float = 0, high: Float = 0
+    var nextPublish: TimeInterval = 0
+    @inline(__always) func append(_ value: Float, stride: Int) {
+        if samples == 0 {
+            low = value; high = value; lowPosition = 0; highPosition = 0
+        } else {
+            if value < low { low = value; lowPosition = samples }
+            if value > high { high = value; highPosition = samples }
+        }
+        samples += 1
+        if samples >= stride {
+            minimum[index] = low; maximum[index] = high; highFirst[index] = highPosition < lowPosition
+            index = (index + 1) % count; samples = 0
         }
     }
 }
@@ -39,6 +69,8 @@ final class Analyzer {
     private var lastKick: TimeInterval = 0
     private var kickEnvelope: Float = 0
     private var previousTime: TimeInterval = 0
+    // Guarded by `lock`. The active accumulator is only mutated on the audio callback.
+    private var scope: ScopeAccumulator?
     let bandCount = 32
     private var bandEdges = [Int](repeating: 0, count: 33)
     private var bandRate: Double = 0
@@ -53,9 +85,21 @@ final class Analyzer {
     }
     deinit { vDSP_destroy_fftsetup(fft) }
     func latest() -> Metrics { lock.lock(); defer { lock.unlock() }; return metrics }
+    func setScopeEnabled(_ enabled: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        if enabled {
+            if scope == nil { scope = ScopeAccumulator() }
+        } else if scope != nil {
+            scope = nil
+            metrics.scopeMin = []; metrics.scopeMax = []; metrics.scopeHighFirst = []
+        }
+    }
     // Input is interleaved or mono Float32 PCM. Called on a single audio callback queue.
-    func consume(_ data: UnsafePointer<Float>, frames: Int, channels: Int, sampleRate: Double, testTime: TimeInterval? = nil) {
+    func consume(_ data: UnsafePointer<Float>, frames: Int, channels: Int, sampleRate: Double, testTime: TimeInterval? = nil, planarRight: UnsafePointer<Float>? = nil) {
         guard frames > 0, channels > 0, sampleRate > 0 else { return }
+        lock.lock()
+        let activeScope = scope
+        lock.unlock()
         if bandRate != sampleRate {
             bandRate = sampleRate
             let fMin = 40.0, fMax = 12000.0
@@ -66,15 +110,28 @@ final class Analyzer {
             }
         }
         var sum: Float = 0
+        var leftSum: Float = 0
+        var rightSum: Float = 0
+        let hasStereo = planarRight != nil || channels > 1
+        let scopeStride = max(1, Int(sampleRate / 500))
         var bassSum: Float = 0
         var midSum: Float = 0
         let alpha40 = Float(1 - exp(-2 * Double.pi * 40 / sampleRate))
         let alpha160 = Float(1 - exp(-2 * Double.pi * 160 / sampleRate))
         for frame in 0..<frames {
+            let left = data[frame * channels]
+            let right = planarRight?[frame] ?? (channels > 1 ? data[frame * channels + 1] : left)
             var mono: Float = 0
-            for c in 0..<channels { mono += data[frame * channels + c] }
-            mono /= Float(channels)
+            if planarRight != nil {
+                mono = (left + right) * 0.5
+            } else {
+                for c in 0..<channels { mono += data[frame * channels + c] }
+                mono /= Float(channels)
+            }
+            leftSum += left * left
+            rightSum += right * right
             sum += mono * mono
+            activeScope?.append(mono, stride: scopeStride)
             low160 += alpha160 * (mono - low160)
             low160b += alpha160 * (low160 - low160b)
             low160c += alpha160 * (low160b - low160c)
@@ -134,7 +191,17 @@ final class Analyzer {
             bandLevels[i] = min(1, max(0, v))
         }
         lock.lock()
-        metrics.level = rms; metrics.bass = fastBass * 1.6 + spectralBass * 0.15; metrics.kick = kickEnvelope; metrics.dynamicKick = dynamicEnvelope; metrics.bands = bandLevels; metrics.timestamp = now
+        metrics.level = rms; metrics.bass = fastBass * 1.6 + spectralBass * 0.15; metrics.kick = kickEnvelope; metrics.dynamicKick = dynamicEnvelope; metrics.bands = bandLevels
+        metrics.leftRMS = sqrt(leftSum / Float(frames)); metrics.rightRMS = sqrt(rightSum / Float(frames)); metrics.stereoAvailable = hasStereo
+        if let activeScope = activeScope, scope === activeScope && now >= activeScope.nextPublish {
+            if activeScope.nextPublish == 0 || now - activeScope.nextPublish > 0.1 { activeScope.nextPublish = now }
+            activeScope.nextPublish += 1.0 / 60.0
+            let i = activeScope.index
+            metrics.scopeMin = Array(activeScope.minimum[i...]) + Array(activeScope.minimum[..<i])
+            metrics.scopeMax = Array(activeScope.maximum[i...]) + Array(activeScope.maximum[..<i])
+            metrics.scopeHighFirst = Array(activeScope.highFirst[i...]) + Array(activeScope.highFirst[..<i])
+        }
+        metrics.timestamp = now
         lock.unlock()
     }
     private func analyzeFFT(rate: Double) {

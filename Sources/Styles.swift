@@ -30,13 +30,21 @@ enum StyleCatalog {
         ("vu", "点阵电平"),
         ("steps", "节拍格子"),
         ("dust", "星尘粒子"),
-        ("ripple", "心跳涟漪")
+        ("ripple", "心跳涟漪"),
+        ("stereo", "立体声对冲"),
+        ("scope", "声纹示波器"),
+        ("terrain", "频率地形"),
+        ("trace", "节奏留痕"),
+        ("prism", "棱镜切片"),
+        ("grain", "颗粒声墙")
     ]
-    static let newModes = ["ecg", "aurora", "vu", "steps", "dust", "ripple"]
+    static let newModes = ["ecg", "aurora", "vu", "steps", "dust", "ripple", "stereo", "scope", "terrain", "trace", "prism", "grain"]
     static let shortTitles: [String: String] = [
         "waveform": "全波形", "marquee": "跑马灯",
         "ecg": "心电脉冲", "aurora": "极光丝带", "vu": "点阵电平",
-        "steps": "节拍格子", "dust": "星尘粒子", "ripple": "心跳涟漪"
+        "steps": "节拍格子", "dust": "星尘粒子", "ripple": "心跳涟漪",
+        "stereo": "立体声对冲", "scope": "声纹示波器", "terrain": "频率地形",
+        "trace": "节奏留痕", "prism": "棱镜切片", "grain": "颗粒声墙"
     ]
     static func isNew(_ mode: String) -> Bool { newModes.contains(mode) }
     static func shortTitle(_ mode: String) -> String { shortTitles[mode] ?? "全波形" }
@@ -47,11 +55,19 @@ enum StyleCatalog {
         "vu": [("复古荧光", "vuRetro"), ("冰点蓝", "vuIce"), ("霓虹紫", "vuNeon")],
         "steps": [("霓虹节拍", "stepsNeon"), ("电光青柠", "stepsLime"), ("落日节拍", "stepsSunset")],
         "dust": [("翡翠星尘", "dustEmerald"), ("落日星尘", "dustSunset"), ("樱花星尘", "dustSakura")],
-        "ripple": [("脉搏潮红", "ripplePulse"), ("玫瑰金", "rippleRose"), ("冰川蓝", "rippleIce")]
+        "ripple": [("脉搏潮红", "ripplePulse"), ("玫瑰金", "rippleRose"), ("冰川蓝", "rippleIce")],
+        "stereo": [("海盐青橙", "stereoTide"), ("暮紫樱粉", "stereoDusk"), ("雾银极简", "stereoSilver")],
+        "scope": [("荧光青", "scopeMint"), ("琥珀金", "scopeAmber"), ("冰霜蓝", "scopeIce")],
+        "terrain": [("夜山紫", "terrainNight"), ("深海蓝", "terrainDeep"), ("暖金沙丘", "terrainSand")],
+        "trace": [("冷暖三色", "traceTrio"), ("极光三色", "traceAurora"), ("霓虹三色", "traceNeon")],
+        "prism": [("烟紫玻璃", "prismSmoke"), ("冰川青", "prismIce"), ("香槟金", "prismGold")],
+        "grain": [("微光青紫", "grainViolet"), ("熔金橙红", "grainGold"), ("低饱和灰蓝", "grainSlate")]
     ]
     static let defaultPalette: [String: String] = [
         "ecg": "ecgGreen", "aurora": "auroraClassic", "vu": "vuRetro",
-        "steps": "stepsNeon", "dust": "dustEmerald", "ripple": "ripplePulse"
+        "steps": "stepsNeon", "dust": "dustEmerald", "ripple": "ripplePulse",
+        "stereo": "stereoTide", "scope": "scopeMint", "terrain": "terrainNight",
+        "trace": "traceTrio", "prism": "prismSmoke", "grain": "grainViolet"
     ]
     static func paletteList(_ mode: String) -> [(String, String)] { palettes[mode] ?? [] }
     static func paletteName(_ mode: String, _ id: String) -> String {
@@ -80,7 +96,25 @@ enum StyleCatalog {
 
         "ripplePulse": [TBColor(0xFF405E), TBColor(0xFF8A72), TBColor(0xFFC46B)],
         "rippleRose": [TBColor(0xFF5C8A), TBColor(0xFFB37A), TBColor(0xFFE8A8)],
-        "rippleIce": [TBColor(0x4FD8FF), TBColor(0x7FA8FF), TBColor(0xC9F4FF)]
+        "rippleIce": [TBColor(0x4FD8FF), TBColor(0x7FA8FF), TBColor(0xC9F4FF)],
+        "stereoTide": [TBColor(0x52D9D2), TBColor(0xF0A36F)],
+        "stereoDusk": [TBColor(0xA39AE8), TBColor(0xE69EB3)],
+        "stereoSilver": [TBColor(0x9CB8CC), TBColor(0xD9DFE2)],
+        "scopeMint": [TBColor(0x45DCC5), TBColor(0xA7F6E2), TBColor(0xE58EC8)],
+        "scopeAmber": [TBColor(0xE9B361), TBColor(0xFFE3A0), TBColor(0xF18289)],
+        "scopeIce": [TBColor(0x70BFF0), TBColor(0xD1F4FF), TBColor(0xB99CEB)],
+        "terrainNight": [TBColor(0x5E4B9F), TBColor(0xBB9BEB), TBColor(0xE1C8FD)],
+        "terrainDeep": [TBColor(0x175B85), TBColor(0x4DB6CB), TBColor(0xBEF6F1)],
+        "terrainSand": [TBColor(0x9A5837), TBColor(0xE3AD67), TBColor(0xFFE5AD)],
+        "traceTrio": [TBColor(0xED8E65), TBColor(0x69CDBE), TBColor(0x8CAFE5)],
+        "traceAurora": [TBColor(0x5AE0AE), TBColor(0x57BFD4), TBColor(0xB497E9)],
+        "traceNeon": [TBColor(0xF16D98), TBColor(0xDC96E9), TBColor(0x79C6F2)],
+        "prismSmoke": [TBColor(0x69509E), TBColor(0xAD80D0), TBColor(0xDDA3C0)],
+        "prismIce": [TBColor(0x3C8BA6), TBColor(0x8DD6D5), TBColor(0xD9F6EC)],
+        "prismGold": [TBColor(0xA77B4D), TBColor(0xDCC093), TBColor(0xF3E3C9)],
+        "grainViolet": [TBColor(0x62CFD0), TBColor(0x9284D7), TBColor(0xC8A7E7)],
+        "grainGold": [TBColor(0xC5724D), TBColor(0xE4A963), TBColor(0xF2D6A4)],
+        "grainSlate": [TBColor(0x6B879E), TBColor(0xA0B6C5), TBColor(0xD7E0E5)]
     ]
     static func paletteColors(_ mode: String, _ id: String) -> [TBColor] {
         colors[id] ?? colors[defaultPalette[mode] ?? ""] ?? [TBColor(0xFFFFFF)]

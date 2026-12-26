@@ -66,8 +66,13 @@ final class Capture {
             let list = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
             guard let buffer = list.first, let data = buffer.mData else { return }
             let channels = max(1, Int(buffer.mNumberChannels))
-            let frames = Int(buffer.mDataByteSize) / MemoryLayout<Float>.size / channels
-            analyzer.consume(data.assumingMemoryBound(to: Float.self), frames: frames, channels: channels, sampleRate: format.mSampleRate)
+            var frames = Int(buffer.mDataByteSize) / MemoryLayout<Float>.size / channels
+            let right: UnsafePointer<Float>?
+            if channels == 1 && list.count > 1, let rightData = list[1].mData, list[1].mNumberChannels == 1 {
+                frames = min(frames, Int(list[1].mDataByteSize) / MemoryLayout<Float>.size)
+                right = UnsafePointer(rightData.assumingMemoryBound(to: Float.self))
+            } else { right = nil }
+            analyzer.consume(data.assumingMemoryBound(to: Float.self), frames: frames, channels: channels, sampleRate: format.mSampleRate, planarRight: right)
         }
         guard result == noErr, let io = io else { onError?("无法创建音频回调（\(result)）"); stop(); return }
         result = AudioDeviceStart(aggregate, io)
@@ -108,13 +113,25 @@ final class Capture {
                             let buffers = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: list))
                             guard let first = buffers.first, let data = first.mData else { return }
                             let channels = max(1, Int(first.mNumberChannels))
-                            analyzer.consume(data.assumingMemoryBound(to: Float.self), frames: buffer.frameLength, channels: channels, sampleRate: buffer.format.sampleRate)
+                            var frames = min(buffer.frameLength, Int(first.mDataByteSize) / MemoryLayout<Float>.size / channels)
+                            let right: UnsafePointer<Float>?
+                            if channels == 1 && buffers.count > 1, let rightData = buffers[1].mData, buffers[1].mNumberChannels == 1 {
+                                frames = min(frames, Int(buffers[1].mDataByteSize) / MemoryLayout<Float>.size)
+                                right = UnsafePointer(rightData.assumingMemoryBound(to: Float.self))
+                            } else { right = nil }
+                            analyzer.consume(data.assumingMemoryBound(to: Float.self), frames: frames, channels: channels, sampleRate: buffer.format.sampleRate, planarRight: right)
                         }
                     }
                 } else {
                     input.installTap(onBus: 0, bufferSize: 512, format: format) { buffer, _ in
                         guard let channel = buffer.floatChannelData?[0] else { return }
-                        analyzer.consume(channel, frames: Int(buffer.frameLength), channels: 1, sampleRate: buffer.format.sampleRate)
+                        let channels = Int(buffer.format.channelCount)
+                        if buffer.format.isInterleaved {
+                            analyzer.consume(channel, frames: Int(buffer.frameLength), channels: channels, sampleRate: buffer.format.sampleRate)
+                        } else {
+                            let right = channels > 1 ? UnsafePointer(buffer.floatChannelData![1]) : nil
+                            analyzer.consume(channel, frames: Int(buffer.frameLength), channels: 1, sampleRate: buffer.format.sampleRate, planarRight: right)
+                        }
                     }
                 }
                 try e.start(); self.engine = e
