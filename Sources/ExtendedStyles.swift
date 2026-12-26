@@ -99,9 +99,9 @@ enum ExtendedStyleRenderer {
     // 暖色（红橙黄绿）压在最靠中心约 10% 的距离里快速走完；冷色里青到蓝占一段，蓝到紫几乎一掠而过：
     // 青约 18%、蓝约 30%、紫约 38% 到达，之后一直保持纯紫到边缘，不拖蓝紫灰的过渡带。
     static let rainbowStops: [(CGFloat, TBColor)] = [
-        (0.00, TBColor(0xFF3A32)), (0.03, TBColor(0xFF8A1F)), (0.06, TBColor(0xFFE22E)),
-        (0.105, TBColor(0x36E05A)), (0.18, TBColor(0x18E0E8)), (0.30, TBColor(0x2F6BFF)),
-        (0.38, TBColor(0x9B4DFF)), (1.00, TBColor(0x9B4DFF))
+        (0.00, TBColor(0xFF3A32)), (0.07, TBColor(0xFF8A1F)), (0.14, TBColor(0xFFE22E)),
+        (0.25, TBColor(0x36E05A)), (0.38, TBColor(0x18E0E8)), (0.53, TBColor(0x2F6BFF)),
+        (0.66, TBColor(0x9B4DFF)), (1.00, TBColor(0x9B4DFF))
     ]
     static func stereoRainbowColor(_ distance: CGFloat) -> TBColor {
         let d = clamp(distance)
