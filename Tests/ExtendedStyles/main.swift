@@ -20,6 +20,13 @@ for step in 0...72 {
     lastHue = h
 }
 precondition(lastHue > 0.7 && lastHue < 0.85, "Outer edge of stereo rainbow must be blue-purple")
+let lowHue = hue(ExtendedStyleRenderer.stereoRainbowColor(0.22))
+let coolHue = hue(ExtendedStyleRenderer.stereoRainbowColor(0.30))
+let midHue = hue(ExtendedStyleRenderer.stereoRainbowColor(0.40))
+precondition(lowHue > 0.38, "Warm colors must finish early so cool colors show at low levels")
+precondition(coolHue > 0.50 && coolHue < 0.62, "Cyan-blue should show by 30% of the half")
+precondition(midHue > 0.60 && midHue < 0.69, "40% distance should already be entering blue-purple")
+precondition(hue(ExtendedStyleRenderer.stereoRainbowColor(0.65)) > 0.70, "Purple must be reached by 65% of the half")
 let fx = ExtendedStyleFX()
 var m = Metrics(); m.level = 0.1; m.leftRMS = 0.20; m.rightRMS = 0.05; m.stereoAvailable = true; m.bands = [Float](repeating: 0.65, count: 32); m.scopeMin = [Float](repeating:-0.1,count:128); m.scopeMax = [Float](repeating:0.1,count:128); m.scopeHighFirst = [Bool](repeating:false,count:128)
 fx.activate("stereo")
