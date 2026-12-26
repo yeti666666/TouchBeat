@@ -2,7 +2,11 @@ import AppKit
 let names = ["stereo", "scope", "terrain", "trace", "prism", "grain"]
 precondition(names.allSatisfy { StyleCatalog.isNew($0) && StyleCatalog.paletteList($0).count >= 3 })
 precondition(StyleCatalog.paletteList("stereo").map { $0.1 } == ["stereoTide", "stereoDusk", "stereoSilver", "stereoRGB"])
-precondition(Set(names.flatMap { StyleCatalog.paletteList($0).map { $0.1 } }).count == 19)
+precondition(Set(names.flatMap { StyleCatalog.paletteList($0).map { $0.1 } }).count == 24)
+for mode in names {
+    precondition(StyleCatalog.paletteList(mode).last?.1 == mode + "RGB", "\(mode) needs an RGB flow palette")
+    precondition(StyleCatalog.paletteColors(mode, mode + "RGB").count >= (mode == "stereo" ? 2 : 3), "\(mode) RGB placeholder colors missing")
+}
 func hue(_ c: TBColor) -> CGFloat {
     let mx = max(c.r, c.g, c.b), mn = min(c.r, c.g, c.b), d = mx - mn
     guard d > 0.0001 else { return 0 }
@@ -29,6 +33,15 @@ precondition(coolHue > 0.60 && coolHue < 0.64, "Blue should show by 53% of the h
 precondition(midHue > 0.70 && midHue < 0.78, "66% distance should be pure purple")
 precondition(hue(ExtendedStyleRenderer.stereoRainbowColor(0.64)) > 0.70, "Purple must be reached by 64% of the half")
 precondition(hue(ExtendedStyleRenderer.stereoRainbowColor(0.80)) > 0.72, "Outer region must stay purple")
+let flowRed = ExtendedStyleRenderer.rgbFlowColor(0), flowGreen = ExtendedStyleRenderer.rgbFlowColor(1.0 / 3.0), flowBlue = ExtendedStyleRenderer.rgbFlowColor(2.0 / 3.0)
+precondition(flowRed.r > 0.95 && flowRed.g < 0.2 && flowRed.b < 0.2, "Flow color at 0 must be red")
+precondition(hue(flowGreen) > 0.30 && hue(flowGreen) < 0.37, "Flow color at 1/3 must be green")
+precondition(hue(flowBlue) > 0.63 && hue(flowBlue) < 0.70, "Flow color at 2/3 must be blue")
+let flowA = ExtendedStyleRenderer.rgbFlowColor(0.55), flowB = ExtendedStyleRenderer.rgbFlowColor(0.90)
+precondition(abs(flowA.r - flowB.r) + abs(flowA.g - flowB.g) + abs(flowA.b - flowB.b) > 0.2, "Flow hue must change with time")
+let clock = ExtendedStyleFX(); clock.activate("prism")
+for _ in 0..<30 { clock.update(dt: 1.0 / 60, metrics: Metrics(), fresh: false, level: 0, kick: 0) }
+precondition(clock.time > 0.4 && clock.time < 0.6, "Extended FX clock must advance with dt")
 let fx = ExtendedStyleFX()
 var m = Metrics(); m.level = 0.1; m.leftRMS = 0.20; m.rightRMS = 0.05; m.stereoAvailable = true; m.bands = [Float](repeating: 0.65, count: 32); m.scopeMin = [Float](repeating:-0.1,count:128); m.scopeMax = [Float](repeating:0.1,count:128); m.scopeHighFirst = [Bool](repeating:false,count:128)
 fx.activate("stereo")

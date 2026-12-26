@@ -57,11 +57,11 @@ enum StyleCatalog {
         "dust": [("翡翠星尘", "dustEmerald"), ("落日星尘", "dustSunset"), ("樱花星尘", "dustSakura")],
         "ripple": [("脉搏潮红", "ripplePulse"), ("玫瑰金", "rippleRose"), ("冰川蓝", "rippleIce")],
         "stereo": [("海盐青橙", "stereoTide"), ("暮紫樱粉", "stereoDusk"), ("雾银极简", "stereoSilver"), ("RGB 彩虹", "stereoRGB")],
-        "scope": [("荧光青", "scopeMint"), ("琥珀金", "scopeAmber"), ("冰霜蓝", "scopeIce")],
-        "terrain": [("夜山紫", "terrainNight"), ("深海蓝", "terrainDeep"), ("暖金沙丘", "terrainSand")],
-        "trace": [("冷暖三色", "traceTrio"), ("极光三色", "traceAurora"), ("霓虹三色", "traceNeon")],
-        "prism": [("烟紫玻璃", "prismSmoke"), ("冰川青", "prismIce"), ("香槟金", "prismGold")],
-        "grain": [("微光青紫", "grainViolet"), ("熔金橙红", "grainGold"), ("低饱和灰蓝", "grainSlate")]
+        "scope": [("荧光青", "scopeMint"), ("琥珀金", "scopeAmber"), ("冰霜蓝", "scopeIce"), ("RGB 流光", "scopeRGB")],
+        "terrain": [("夜山紫", "terrainNight"), ("深海蓝", "terrainDeep"), ("暖金沙丘", "terrainSand"), ("RGB 流光", "terrainRGB")],
+        "trace": [("冷暖三色", "traceTrio"), ("极光三色", "traceAurora"), ("霓虹三色", "traceNeon"), ("RGB 流光", "traceRGB")],
+        "prism": [("烟紫玻璃", "prismSmoke"), ("冰川青", "prismIce"), ("香槟金", "prismGold"), ("RGB 流光", "prismRGB")],
+        "grain": [("微光青紫", "grainViolet"), ("熔金橙红", "grainGold"), ("低饱和灰蓝", "grainSlate"), ("RGB 流光", "grainRGB")]
     ]
     static let defaultPalette: [String: String] = [
         "ecg": "ecgGreen", "aurora": "auroraClassic", "vu": "vuRetro",
@@ -115,7 +115,13 @@ enum StyleCatalog {
         "prismGold": [TBColor(0xA77B4D), TBColor(0xDCC093), TBColor(0xF3E3C9)],
         "grainViolet": [TBColor(0x62CFD0), TBColor(0x9284D7), TBColor(0xC8A7E7)],
         "grainGold": [TBColor(0xC5724D), TBColor(0xE4A963), TBColor(0xF2D6A4)],
-        "grainSlate": [TBColor(0x6B879E), TBColor(0xA0B6C5), TBColor(0xD7E0E5)]
+        "grainSlate": [TBColor(0x6B879E), TBColor(0xA0B6C5), TBColor(0xD7E0E5)],
+        // RGB 流光占位色：实际取色由 ExtendedStyleRenderer.rgbFlowColor 随时间流动，不走这张表。
+        "scopeRGB": [TBColor(0xFF3A32), TBColor(0xFFE22E), TBColor(0x18E0E8)],
+        "terrainRGB": [TBColor(0x9B4DFF), TBColor(0x2F6BFF), TBColor(0xFF3A32)],
+        "traceRGB": [TBColor(0xFF3A32), TBColor(0x36E05A), TBColor(0x2F6BFF)],
+        "prismRGB": [TBColor(0xFF8A1F), TBColor(0x18E0E8), TBColor(0x9B4DFF)],
+        "grainRGB": [TBColor(0xFF3A32), TBColor(0xFFE22E), TBColor(0x18E0E8)]
     ]
     static func paletteColors(_ mode: String, _ id: String) -> [TBColor] {
         colors[id] ?? colors[defaultPalette[mode] ?? ""] ?? [TBColor(0xFFFFFF)]
