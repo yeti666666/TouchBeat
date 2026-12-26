@@ -34,5 +34,5 @@ for id in ids {
         precondition(pixels(mode:id,palette:palette,fx:fx,brightness:0).0 == 0,"Zero brightness \(id) lit pixels")
         if id == "stereo" { precondition(lit.1 > 50 && lit.2 == 0,"Right side lit without right-channel input") }
     }
-    print("Rendered and checked 3 palettes: \(id)")
+    print("Rendered and checked all palettes: \(id)")
 }

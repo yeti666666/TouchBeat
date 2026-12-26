@@ -86,7 +86,7 @@ enum ExtendedStyleRenderer {
         guard rect.width > 10, rect.height > 1 else { return }
         let c = StyleCatalog.paletteColors(mode, palette)
         switch mode {
-        case "stereo": stereo(c, fx, rect, brightness)
+        case "stereo": stereo(c, fx, rect, brightness, rainbow: palette == "stereoRGB")
         case "scope": scope(c, fx, rect, brightness)
         case "terrain": terrain(c, fx, rect, brightness)
         case "trace": trace(c, fx, rect, brightness)
@@ -95,27 +95,63 @@ enum ExtendedStyleRenderer {
         default: break
         }
     }
+    // 红 → 橙 → 黄 → 绿 → 青 → 蓝 → 紫，位置按距中心的绝对距离，从两侧各自向外的同一顺序展开。
+    static let rainbowStops: [(CGFloat, TBColor)] = [
+        (0.00, TBColor(0xFF3A32)), (0.14, TBColor(0xFF8A1F)), (0.28, TBColor(0xFFE22E)),
+        (0.43, TBColor(0x36E05A)), (0.58, TBColor(0x18E0E8)), (0.74, TBColor(0x2F6BFF)),
+        (0.90, TBColor(0x9B4DFF)), (1.00, TBColor(0x9B4DFF))
+    ]
+    static func stereoRainbowColor(_ distance: CGFloat) -> TBColor {
+        let d = clamp(distance)
+        for i in 0..<(rainbowStops.count - 1) {
+            let (p0, c0) = rainbowStops[i], (p1, c1) = rainbowStops[i + 1]
+            if d <= p1 { return c0.mix(c1, (d - p0) / (p1 - p0)) }
+        }
+        return rainbowStops.last!.1
+    }
     // Each half uses the measured RMS of its own channel. Mono inputs mirror the same channel.
-    private static func stereo(_ c: [TBColor], _ fx: ExtendedStyleFX, _ r: CGRect, _ brightness: CGFloat) {
-        guard c.count >= 2 else { return }
+    private static func stereo(_ c: [TBColor], _ fx: ExtendedStyleFX, _ r: CGRect, _ brightness: CGFloat, rainbow: Bool) {
+        guard rainbow || c.count >= 2 else { return }
         let count = 72, gap: CGFloat = 0.65, centerGap: CGFloat = 5
         let half = (r.width - centerGap) / 2, pitch = half / CGFloat(count)
         for (side, value) in [(0, fx.left), (1, fx.right)] {
             let lit = min(count, max(0, Int(ceil(value * CGFloat(count)))))
             guard lit > 0 else { continue }
+            func xFor(_ i: Int) -> CGFloat {
+                side == 0 ? r.midX - centerGap/2 - CGFloat(i + 1) * pitch : r.midX + centerGap/2 + CGFloat(i) * pitch
+            }
+            func heightFor(_ distance: CGFloat) -> CGFloat {
+                r.height * (0.50 + 0.18 * value + 0.09 * (1 - distance) * fx.kick)
+            }
+            if rainbow {
+                let alpha = (0.65 + value * 0.28) * brightness
+                for i in 0..<lit {
+                    let distance = CGFloat(i) / CGFloat(count - 1)
+                    let cell = NSRect(x: xFor(i) + gap/2, y: r.midY - heightFor(distance)/2, width: max(0.5, pitch - gap), height: heightFor(distance))
+                    stereoRainbowColor(distance).ns(alpha, brightness).setFill()
+                    NSBezierPath(roundedRect: cell, xRadius: 0.9, yRadius: 0.9).fill()
+                }
+                // 只有中心那一根时保持纯红，不加高光冲淡红色。
+                if lit >= 2 {
+                    let i = lit - 1
+                    stereoRainbowColor(CGFloat(i) / CGFloat(count - 1)).mix(TBColor(0xFFFFFF), 0.55)
+                        .ns((0.45 + 0.5 * value) * brightness, brightness).setFill()
+                    NSBezierPath(roundedRect: NSRect(x: xFor(i) + gap/2, y: r.midY - r.height * 0.33, width: max(0.5, pitch - gap), height: r.height * 0.66), xRadius: 1, yRadius: 1).fill()
+                }
+                continue
+            }
             let paths = (0..<6).map { _ in NSBezierPath() }
             for i in 0..<lit {
                 let distance = CGFloat(i) / CGFloat(count-1)
-                let height = r.height * (0.50 + 0.18 * value + 0.09 * (1-distance) * fx.kick)
-                let x = side == 0 ? r.midX-centerGap/2-CGFloat(i+1)*pitch : r.midX+centerGap/2+CGFloat(i)*pitch
-                let cell = NSRect(x:x+gap/2,y:r.midY-height/2,width:max(0.5,pitch-gap),height:height)
+                let height = heightFor(distance)
+                let cell = NSRect(x: xFor(i) + gap/2, y: r.midY - height/2, width: max(0.5, pitch - gap), height: height)
                 paths[min(5, i*6/count)].appendRoundedRect(cell,xRadius:0.9,yRadius:0.9)
             }
             for b in paths.indices {
                 let color = c[side].mix(TBColor(0xFFFFFF), CGFloat(5-b) * 0.045)
                 color.ns((0.65 + value*0.28) * brightness, brightness).setFill(); paths[b].fill()
             }
-            let i = lit-1, tipX = side == 0 ? r.midX-centerGap/2-CGFloat(i+1)*pitch : r.midX+centerGap/2+CGFloat(i)*pitch
+            let i = lit-1, tipX = xFor(i)
             c[side].mix(TBColor(0xFFFFFF),0.58).ns((0.45+0.5*value)*brightness,brightness).setFill()
             NSBezierPath(roundedRect:NSRect(x:tipX+gap/2,y:r.midY-r.height*0.33,width:max(0.5,pitch-gap),height:r.height*0.66),xRadius:1,yRadius:1).fill()
         }
