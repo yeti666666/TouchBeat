@@ -42,7 +42,7 @@ Touch Bar 右侧的常驻栏（Control Strip，音量／亮度滑块那一排）
 
 ## 重建
 
-需要 macOS 14.2 或更高、与当前系统 SDK 匹配的 Apple Swift 命令行工具。运行 `./build.sh`，输出 `build/TouchBeat.app`。`Package.swift` 是 Swift 工程定义，`Tests/` 保存基础信号、150 BPM 合成脉冲、动态响度、鼓点与人声样谐波对照以及 150 BPM 强中频背景下多频率鼓点测试，运行 `./test.sh` 可重新执行。当前构建使用本机 ad-hoc 签名，没有 Apple 开发者签名或公证；换机器、重新构建或重签后可能触发 Gatekeeper，或者需要重新授权系统音频及麦克风。
+需要 macOS 14.2 或更高、与当前系统 SDK 匹配的 Apple Swift 命令行工具。运行 `./build.sh`，输出 `.build/out/TouchBeat.app`。`Package.swift` 是 Swift 工程定义，`Tests/` 保存基础信号、150 BPM 合成脉冲、动态响度、鼓点与人声样谐波对照以及 150 BPM 强中频背景下多频率鼓点测试，运行 `./test.sh` 可重新执行。当前构建使用本机 ad-hoc 签名，没有 Apple 开发者签名或公证；换机器、重新构建或重签后可能触发 Gatekeeper，或者需要重新授权系统音频及麦克风。
 
 ## 已知限制与验证状态
 
